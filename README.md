@@ -174,14 +174,14 @@ pkg/
     replay/            Replay from captured files
     dslogic/           DSLogic CGo bridge (Phase 4)
   output/              Output formatters (JSON, table, CSV)
-  mcp/                 MCP server (Phase 3)
+  mcp/                 MCP server (17 tools with LLM-friendly descriptions)
 ```
 
 ## Roadmap
 
 - [x] Phase 1: Core engine (types, HAL, decoders, analysis, sessions, Go API)
 - [x] Phase 2: CLI tool and capture manager
-- [ ] Phase 3: MCP server with LLM-friendly tool descriptions
+- [x] Phase 3: MCP server with LLM-friendly tool descriptions
 - [ ] Phase 4: JS decoder runtime (goja), DSLogic CGo bridge
 - [ ] Phase 5: Web viewer
 
