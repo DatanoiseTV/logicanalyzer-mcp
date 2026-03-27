@@ -2,90 +2,218 @@
 
 package dslogic
 
-// This package bridges to libsigrok4DSL for DSLogic hardware support.
-// It requires: libsigrok4DSL, libusb-1.0, and CGo enabled.
-//
-// Dependencies are vendored as git submodules in third_party/:
-//   - third_party/DSView/libsigrok4DSL  (DreamSourceLab's libsigrok fork)
-//   - third_party/libusb                 (USB access)
-//   - third_party/libsigrokdecode        (protocol decoders)
-//
-// Build with: make build-full
-// Or manually: CGO_ENABLED=1 go build -tags "dslogic sigrokdecode" ...
-//
-// The CGo import is commented out until the C libraries are compiled.
-// Run `make build-full` which compiles them into build/prefix/ first.
-
-// #cgo pkg-config: libsigrok libusb-1.0
-// #include <libsigrok/libsigrok.h>
-// import "C" -- uncomment after `make build-full` compiles the C deps
+/*
+#cgo CFLAGS: -I${SRCDIR}
+#include "bridge.h"
+#include <stdlib.h>
+*/
+import "C"
 
 import (
 	"fmt"
+	"unsafe"
 
 	"github.com/DatanoiseTV/logicanalyzer-mcp/pkg/hal"
 )
 
-// DSLogicDevice implements hal.Device for DreamSourceLab DSLogic hardware.
 type DSLogicDevice struct {
-	// Will hold C pointers to libsigrok context and device
+	index       int
+	info        hal.DeviceInfo
+	channels    []hal.ChannelInfo
+	sampleRate  uint64
+	sampleCount uint64
+	started     bool
 }
 
-// Open initialises the libsigrok context and opens the first DSLogic device found.
-func Open() (*DSLogicDevice, error) {
-	return nil, fmt.Errorf("DSLogic support not yet implemented — requires libsigrokdsl")
-}
+func Init(firmwareDir, userDir string) error {
+	cFw := C.CString(firmwareDir)
+	defer C.free(unsafe.Pointer(cFw))
+	cUd := C.CString(userDir)
+	defer C.free(unsafe.Pointer(cUd))
 
-// Info returns identifying information about the device.
-func (d *DSLogicDevice) Info() hal.DeviceInfo {
-	return hal.DeviceInfo{
-		ID:     "dslogic",
-		Name:   "DSLogic",
-		Vendor: "DreamSourceLab",
+	ret := C.bridge_init(cFw, cUd)
+	if ret != 0 {
+		return fmt.Errorf("bridge_init failed: %d", ret)
 	}
-}
-
-// Configure applies device-level configuration.
-func (d *DSLogicDevice) Configure(config hal.DeviceConfig) error {
-	return fmt.Errorf("DSLogic support not yet implemented")
-}
-
-// Channels returns the list of available channels.
-func (d *DSLogicDevice) Channels() []hal.ChannelInfo {
 	return nil
 }
 
-// SetChannels configures which channels are active and their labels.
+func Exit() error {
+	ret := C.bridge_exit()
+	if ret != 0 {
+		return fmt.Errorf("bridge_exit failed: %d", ret)
+	}
+	return nil
+}
+
+func ListDevices() ([]hal.DeviceInfo, error) {
+	var cList *C.bridge_device_info
+	var cCount C.int
+
+	ret := C.bridge_list_devices(&cList, &cCount)
+	if ret != 0 {
+		return nil, fmt.Errorf("bridge_list_devices failed: %d", ret)
+	}
+	defer C.bridge_free_device_list(cList)
+
+	count := int(cCount)
+	if count == 0 {
+		return nil, nil
+	}
+
+	devices := make([]hal.DeviceInfo, count)
+	slice := unsafe.Slice(cList, count)
+	for i := 0; i < count; i++ {
+		devices[i] = hal.DeviceInfo{
+			ID:            fmt.Sprintf("dslogic-%d", i),
+			Name:          C.GoString(&slice[i].name[0]),
+			Vendor:        "DreamSourceLab",
+			MaxChannels:   16,
+			MaxSampleRate: 400_000_000,
+			Capabilities:  []string{"trigger", "continuous"},
+		}
+	}
+	return devices, nil
+}
+
+func Open(index int) (*DSLogicDevice, error) {
+	ret := C.bridge_activate_device(C.int(index))
+	if ret != 0 {
+		return nil, fmt.Errorf("bridge_activate_device(%d) failed: %d", index, ret)
+	}
+
+	var cInfo C.bridge_device_info
+	ret = C.bridge_get_active_device_info(&cInfo)
+	if ret != 0 {
+		return nil, fmt.Errorf("bridge_get_active_device_info failed: %d", ret)
+	}
+
+	dev := &DSLogicDevice{
+		index: index,
+		info: hal.DeviceInfo{
+			ID:            fmt.Sprintf("dslogic-%d", index),
+			Name:          C.GoString(&cInfo.name[0]),
+			Vendor:        "DreamSourceLab",
+			MaxChannels:   16,
+			MaxSampleRate: 400_000_000,
+			MemoryDepth:   256_000_000,
+			Capabilities:  []string{"trigger", "continuous"},
+		},
+	}
+
+	// Initialize default channels
+	dev.channels = make([]hal.ChannelInfo, 16)
+	for i := 0; i < 16; i++ {
+		dev.channels[i] = hal.ChannelInfo{
+			Index:   i,
+			Label:   fmt.Sprintf("CH%d", i),
+			Enabled: i < 4, // enable first 4 by default
+		}
+	}
+
+	return dev, nil
+}
+
+func (d *DSLogicDevice) Info() hal.DeviceInfo {
+	return d.info
+}
+
+func (d *DSLogicDevice) Configure(config hal.DeviceConfig) error {
+	return nil
+}
+
+func (d *DSLogicDevice) Channels() []hal.ChannelInfo {
+	return d.channels
+}
+
 func (d *DSLogicDevice) SetChannels(channels []hal.ChannelConfig) error {
-	return fmt.Errorf("DSLogic support not yet implemented")
+	for _, ch := range channels {
+		if ch.Index >= len(d.channels) {
+			continue
+		}
+		d.channels[ch.Index].Label = ch.Label
+		d.channels[ch.Index].Enabled = ch.Enabled
+
+		enable := 0
+		if ch.Enabled {
+			enable = 1
+		}
+		C.bridge_enable_channel(C.int(ch.Index), C.int(enable))
+
+		if ch.Label != "" {
+			cName := C.CString(ch.Label)
+			C.bridge_set_channel_name(C.int(ch.Index), cName)
+			C.free(unsafe.Pointer(cName))
+		}
+	}
+	return nil
 }
 
-// SetSampleRate configures the acquisition sample rate in Hz.
 func (d *DSLogicDevice) SetSampleRate(hz uint64) error {
-	return fmt.Errorf("DSLogic support not yet implemented")
+	d.sampleRate = hz
+	ret := C.bridge_set_sample_rate(C.uint64_t(hz))
+	if ret != 0 {
+		return fmt.Errorf("set sample rate failed: %d", ret)
+	}
+	return nil
 }
 
-// SetTrigger configures the hardware trigger.
 func (d *DSLogicDevice) SetTrigger(trigger hal.TriggerConfig) error {
-	return fmt.Errorf("DSLogic support not yet implemented")
+	// TODO: implement trigger configuration via ds_trigger_* functions
+	return nil
 }
 
-// Start begins a capture.
 func (d *DSLogicDevice) Start() error {
-	return fmt.Errorf("DSLogic support not yet implemented")
+	if d.sampleCount > 0 {
+		C.bridge_set_sample_count(C.uint64_t(d.sampleCount))
+	}
+	d.started = true
+	return nil
 }
 
-// Stop halts an in-progress capture.
 func (d *DSLogicDevice) Stop() error {
-	return fmt.Errorf("DSLogic support not yet implemented")
+	if d.started {
+		C.bridge_stop_capture()
+		d.started = false
+	}
+	return nil
 }
 
-// Read waits for capture completion and returns the sample buffer.
 func (d *DSLogicDevice) Read() (*hal.SampleBuffer, error) {
-	return nil, fmt.Errorf("DSLogic support not yet implemented")
+	// Start capture (blocking)
+	ret := C.bridge_start_capture()
+	if ret != 0 {
+		return nil, fmt.Errorf("capture failed: %d", ret)
+	}
+
+	// Get sample data
+	var cData C.bridge_sample_data
+	ret = C.bridge_get_sample_data(&cData)
+	if ret != 0 {
+		return nil, fmt.Errorf("get sample data failed: %d", ret)
+	}
+	defer C.bridge_free_sample_data(&cData)
+
+	// Copy data to Go buffer
+	length := uint64(cData.length)
+	data := make([]byte, length)
+	if length > 0 {
+		copy(data, unsafe.Slice((*byte)(unsafe.Pointer(cData.data)), length))
+	}
+
+	return &hal.SampleBuffer{
+		NumChannels: int(cData.num_channels),
+		NumSamples:  uint64(cData.sample_count),
+		SampleRate:  d.sampleRate,
+		Data:        data,
+	}, nil
 }
 
-// Close releases the libsigrok context and any open device handles.
 func (d *DSLogicDevice) Close() error {
-	return fmt.Errorf("DSLogic support not yet implemented")
+	d.Stop()
+	ret := C.bridge_release_device()
+	if ret != 0 {
+		return fmt.Errorf("release device failed: %d", ret)
+	}
+	return nil
 }
