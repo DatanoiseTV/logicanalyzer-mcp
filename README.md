@@ -182,8 +182,8 @@ pkg/
 - [x] Phase 1: Core engine (types, HAL, decoders, analysis, sessions, Go API)
 - [x] Phase 2: CLI tool and capture manager
 - [x] Phase 3: MCP server with LLM-friendly tool descriptions
-- [ ] Phase 4: JS decoder runtime (goja), DSLogic CGo bridge
-- [ ] Phase 5: Web viewer
+- [x] Phase 4: JS decoder runtime (goja), DSLogic CGo bridge scaffold
+- [x] Phase 5: Web viewer with embedded SPA
 
 ## License
 
