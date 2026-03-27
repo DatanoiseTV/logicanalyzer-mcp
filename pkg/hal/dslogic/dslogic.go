@@ -2,17 +2,23 @@
 
 package dslogic
 
-// This package will bridge to libsigrokdsl for DSLogic hardware support.
-// It requires: libsigrokdsl, libusb-1.0, and CGo enabled.
+// This package bridges to libsigrok4DSL for DSLogic hardware support.
+// It requires: libsigrok4DSL, libusb-1.0, and CGo enabled.
 //
-// Build with: CGO_ENABLED=1 go build -tags "dslogic" ...
+// Dependencies are vendored as git submodules in third_party/:
+//   - third_party/DSView/libsigrok4DSL  (DreamSourceLab's libsigrok fork)
+//   - third_party/libusb                 (USB access)
+//   - third_party/libsigrokdecode        (protocol decoders)
 //
-// For now, this is a scaffold — the actual CGo implementation will be
-// added when libsigrokdsl development headers are available.
+// Build with: make build-full
+// Or manually: CGO_ENABLED=1 go build -tags "dslogic sigrokdecode" ...
+//
+// The CGo import is commented out until the C libraries are compiled.
+// Run `make build-full` which compiles them into build/prefix/ first.
 
 // #cgo pkg-config: libsigrok libusb-1.0
-// #include <stdlib.h>
-// import "C" -- commented out until headers are available
+// #include <libsigrok/libsigrok.h>
+// import "C" -- uncomment after `make build-full` compiles the C deps
 
 import (
 	"fmt"

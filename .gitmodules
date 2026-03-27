@@ -1,0 +1,9 @@
+[submodule "third_party/DSView"]
+	path = third_party/DSView
+	url = https://github.com/DreamSourceLab/DSView.git
+[submodule "third_party/libsigrokdecode"]
+	path = third_party/libsigrokdecode
+	url = https://github.com/sigrokproject/libsigrokdecode.git
+[submodule "third_party/libusb"]
+	path = third_party/libusb
+	url = https://github.com/libusb/libusb.git
