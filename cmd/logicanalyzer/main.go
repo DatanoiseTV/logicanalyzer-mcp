@@ -55,8 +55,7 @@ func main() {
 	case "decoder":
 		cmdDecoder(args)
 	case "serve":
-		fmt.Fprintln(os.Stderr, "web viewer not yet implemented (Phase 5)")
-		os.Exit(1)
+		cmdServe(args)
 	case "mcp":
 		cmdMCP(args)
 	case "-h", "--help", "help":
