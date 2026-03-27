@@ -58,8 +58,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "web viewer not yet implemented (Phase 5)")
 		os.Exit(1)
 	case "mcp":
-		fmt.Fprintln(os.Stderr, "MCP server not yet implemented (Phase 3)")
-		os.Exit(1)
+		cmdMCP(args)
 	case "-h", "--help", "help":
 		fmt.Print(usage)
 	default:
