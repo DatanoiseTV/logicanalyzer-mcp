@@ -3,7 +3,10 @@ package mcp
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"sort"
+
+	"github.com/DatanoiseTV/logicanalyzer-mcp/pkg/decoder/js"
 )
 
 func (r *ToolRegistry) registerDecoderTools() {
@@ -18,6 +21,18 @@ func (r *ToolRegistry) registerDecoderTools() {
 			Properties: map[string]any{},
 		},
 	}, r.handleDecoderList)
+
+	r.Register(Tool{
+		Name: "decoder_install",
+		Description: "Load a JavaScript protocol decoder from a file path or inline source code. Use this to add custom decoders for proprietary or uncommon protocols. The decoder must export the standard decoder interface (id, name, requiredChannels, decode function). Once installed, the decoder appears in decoder_list and can be used like any built-in decoder.",
+		InputSchema: ToolInputSchema{
+			Type: "object",
+			Properties: map[string]any{
+				"file_path": prop("string", "Path to a .js decoder file."),
+				"source":    prop("string", "Inline JavaScript source. Provide either file_path or source."),
+			},
+		},
+	}, r.handleDecoderInstall)
 
 	r.Register(Tool{
 		Name: "decoder_info",
@@ -63,6 +78,41 @@ func (r *ToolRegistry) handleDecoderList(args json.RawMessage) (*ToolResult, err
 	return jsonTextResult(map[string]any{
 		"count":    len(summaries),
 		"decoders": summaries,
+	})
+}
+
+func (r *ToolRegistry) handleDecoderInstall(args json.RawMessage) (*ToolResult, error) {
+	var params struct {
+		FilePath string `json:"file_path"`
+		Source   string `json:"source"`
+	}
+	if err := json.Unmarshal(args, &params); err != nil {
+		return nil, fmt.Errorf("invalid params: %w", err)
+	}
+
+	source := params.Source
+	if params.FilePath != "" {
+		data, err := os.ReadFile(params.FilePath)
+		if err != nil {
+			return nil, fmt.Errorf("reading decoder file: %w", err)
+		}
+		source = string(data)
+	}
+	if source == "" {
+		return nil, fmt.Errorf("provide either file_path or source")
+	}
+
+	dec, err := js.LoadDecoder("user_decoder", source)
+	if err != nil {
+		return nil, fmt.Errorf("loading decoder: %w", err)
+	}
+
+	r.state.Pipeline.AddDecoder(dec)
+
+	info := dec.Describe()
+	return jsonTextResult(map[string]any{
+		"installed": true,
+		"decoder":   info,
 	})
 }
 

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/DatanoiseTV/logicanalyzer-mcp/pkg/decoder/js"
 	"github.com/DatanoiseTV/logicanalyzer-mcp/pkg/decoder/native"
 	"github.com/DatanoiseTV/logicanalyzer-mcp/pkg/output"
 )
@@ -23,9 +24,43 @@ func cmdDecoder(args []string) {
 		cmdDecoderList(subargs)
 	case "info":
 		cmdDecoderInfo(subargs)
+	case "load":
+		cmdDecoderLoad(subargs)
 	default:
 		fmt.Fprintf(os.Stderr, "unknown decoder subcommand: %s\n", subcmd)
 		os.Exit(1)
+	}
+}
+
+func cmdDecoderLoad(args []string) {
+	fs := flag.NewFlagSet("decoder load", flag.ExitOnError)
+	fs.Parse(args)
+
+	if fs.NArg() < 1 {
+		fmt.Fprintln(os.Stderr, "usage: logicanalyzer decoder load <file.js>")
+		os.Exit(1)
+	}
+	path := fs.Arg(0)
+
+	data, err := os.ReadFile(path)
+	if err != nil {
+		fatal("reading decoder file: %v", err)
+	}
+
+	dec, err := js.LoadDecoder("user_decoder", string(data))
+	if err != nil {
+		fatal("loading decoder: %v", err)
+	}
+
+	info := dec.Describe()
+	fmt.Printf("Decoder loaded: %s (%s)\n", info.Name, info.ID)
+	fmt.Printf("Tier:        %s\n", info.Tier)
+	fmt.Printf("Description: %s\n", info.Description)
+	if len(info.RequiredChannels) > 0 {
+		fmt.Println("\nRequired channels:")
+		for _, ch := range info.RequiredChannels {
+			fmt.Printf("  %s — %s\n", ch.Name, ch.Description)
+		}
 	}
 }
 
