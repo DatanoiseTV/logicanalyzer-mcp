@@ -1,3 +1,5 @@
+//go:build cgo && dslogic
+
 // bridge.c — C bridge between Go and libsigrok4DSL
 // This wraps the GLib-dependent libsigrok4DSL API into a plain C API.
 //
