@@ -1,0 +1,19 @@
+{
+  "capture": {
+    "id": "cap_golden_spi",
+    "timestamp": "2026-03-26T12:00:00Z",
+    "device": "DSLogic Plus",
+    "sample_rate_hz": 10000000,
+    "sample_count": 5000,
+    "duration_ns": 500000,
+    "channels": [
+      {"id": 0, "label": "SPI_CLK", "active": true},
+      {"id": 1, "label": "SPI_MOSI", "active": true},
+      {"id": 2, "label": "SPI_CS", "active": true}
+    ]
+  },
+  "protocols": [{"decoder": "spi", "decoder_tier": "native", "channels": {"clk": 0, "mosi": 1, "cs": 2}, "frames": [{"index": 0, "start_ns": 10000, "end_ns": 20000, "data": {"mosi": "0x9F"}, "annotation": "JEDEC Read ID command"}, {"index": 1, "start_ns": 20000, "end_ns": 30000, "data": {"mosi": "0x00"}, "annotation": "Dummy byte"}], "frame_count": 2, "error_count": 0}],
+  "anomalies": [],
+  "statistics": {"total_frames": 2, "anomaly_count": 0, "anomalies_by_severity": {}, "channel_activity": [{"id": 0, "label": "SPI_CLK", "edge_count": 32, "frequency_hz": 1000000}, {"id": 1, "label": "SPI_MOSI", "edge_count": 18}, {"id": 2, "label": "SPI_CS", "edge_count": 2}], "protocol_summary": {"spi": {"transactions": 1, "bytes_transferred": 2, "error_rate": 0}}},
+  "session": {"id": "sess_golden", "capture_index": 0, "tags": ["golden", "spi-flash"], "notes": "Known-good SPI flash initialization sequence"}
+}
