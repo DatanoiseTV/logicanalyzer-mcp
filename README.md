@@ -25,14 +25,20 @@ The pure Go build works without any C dependencies. It supports:
 - Native Go decoders (UART, SPI, I2C)
 - All CLI commands, session management, web viewer
 
-For DSLogic hardware support and libsigrokdecode (100+ protocol decoders), build with CGo:
+For DSLogic hardware support, `make build-full` auto-compiles libsigrok4DSL from the git submodule:
 
 ```bash
-# Install dependencies first (macOS)
-brew install libsigrok libusb
+# Install system dependencies
+make install-deps   # runs: brew install cmake pkg-config glib libusb libzip
 
-# Build with hardware support
-CGO_ENABLED=1 go build -tags "dslogic sigrokdecode" -o logicanalyzer ./cmd/logicanalyzer/
+# Full build (auto-compiles C deps from submodules)
+make build-full
+```
+
+On Linux:
+```bash
+sudo apt-get install cmake pkg-config libglib2.0-dev libusb-1.0-0-dev libzip-dev
+make build-full
 ```
 
 ### Using Claude Code (MCP server)

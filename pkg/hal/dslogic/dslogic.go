@@ -3,7 +3,7 @@
 package dslogic
 
 /*
-#cgo CFLAGS: -I${SRCDIR}
+#cgo CFLAGS: -I${SRCDIR} -DHAVE_LIBSIGROK4DSL
 #include "bridge.h"
 #include <stdlib.h>
 */
