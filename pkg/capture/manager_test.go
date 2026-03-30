@@ -106,3 +106,41 @@ func TestCaptureManagerID(t *testing.T) {
 		t.Error("capture ID is empty")
 	}
 }
+
+func TestAsyncCapture(t *testing.T) {
+	dev := mock.New(mock.Config{
+		Name: "Test", NumChannels: 1, SampleRate: 10_000_000, NumSamples: 10000,
+		Signals: []mock.SignalConfig{
+			{Channel: 0, Generator: mock.ClockSignal(1_000_000)},
+		},
+	})
+
+	mgr := NewManager(dev)
+	id, err := mgr.RunAsync(Config{
+		SampleRate: 10_000_000,
+		Duration:   1 * time.Millisecond,
+		Mode:       ModeSingleShot,
+	})
+	if err != nil {
+		t.Fatalf("start async: %v", err)
+	}
+	if id == "" {
+		t.Fatal("empty capture ID")
+	}
+
+	// Wait for completion
+	var result *Result
+	for i := 0; i < 100; i++ {
+		result, _ = mgr.Status(id)
+		if result != nil && result.Status == StatusComplete {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if result == nil || result.Status != StatusComplete {
+		t.Fatal("async capture did not complete")
+	}
+	if result.Buffer == nil {
+		t.Error("no buffer in result")
+	}
+}
