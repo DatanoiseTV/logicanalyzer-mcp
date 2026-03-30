@@ -5,10 +5,10 @@ import "testing"
 func TestRegistryHasAllNativeDecoders(t *testing.T) {
 	reg := NewRegistry()
 	decoders := reg.List()
-	if len(decoders) < 3 {
-		t.Fatalf("expected at least 3 decoders, got %d", len(decoders))
+	if len(decoders) < 5 {
+		t.Fatalf("expected at least 5 decoders, got %d", len(decoders))
 	}
-	for _, id := range []string{"uart", "spi", "i2c"} {
+	for _, id := range []string{"uart", "spi", "i2c", "can", "1wire"} {
 		dec, ok := reg.Get(id)
 		if !ok {
 			t.Errorf("decoder %q not found", id)

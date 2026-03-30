@@ -2,7 +2,9 @@ package native
 
 import (
 	"github.com/DatanoiseTV/logicanalyzer-mcp/pkg/decoder"
+	"github.com/DatanoiseTV/logicanalyzer-mcp/pkg/decoder/native/can"
 	"github.com/DatanoiseTV/logicanalyzer-mcp/pkg/decoder/native/i2c"
+	"github.com/DatanoiseTV/logicanalyzer-mcp/pkg/decoder/native/onewire"
 	"github.com/DatanoiseTV/logicanalyzer-mcp/pkg/decoder/native/spi"
 	"github.com/DatanoiseTV/logicanalyzer-mcp/pkg/decoder/native/uart"
 )
@@ -18,6 +20,8 @@ func NewRegistry() *Registry {
 	r.Register(uart.New())
 	r.Register(spi.New())
 	r.Register(i2c.New())
+	r.Register(can.New())
+	r.Register(onewire.New())
 	return r
 }
 
