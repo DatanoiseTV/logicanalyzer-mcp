@@ -145,68 +145,82 @@ func (r *ToolRegistry) handleCaptureStart(args json.RawMessage) (*ToolResult, er
 		cfg.DecodeOptions = params.DecodeOptions
 	}
 
-	result, err := r.state.CaptureMgr.Run(cfg)
-	if err != nil {
-		return nil, fmt.Errorf("capture failed: %w", err)
-	}
-
-	// Build CaptureResult
-	info := r.state.Device.Info()
-	captureResult := &schema.CaptureResult{
-		Capture: schema.CaptureInfo{
-			ID:           result.ID,
-			Timestamp:    time.Now().Format(time.RFC3339),
-			Device:       info.Name,
-			SampleRateHz: params.SampleRateHz,
-			SampleCount:  result.SampleCount,
-			DurationNs:   result.SampleCount * 1_000_000_000 / params.SampleRateHz,
-		},
-		Statistics: schema.Statistics{
-			AnomaliesBySeverity: map[string]int{},
-			ProtocolSummary:     map[string]ProtocolStats{},
-		},
-	}
-
-	// Auto-decode if requested
-	if params.Decode != "" && result.Buffer != nil {
-		var requests []decoder.DecodeRequest
-		if params.Decode == "auto" {
-			suggestions := r.state.Pipeline.AutoDetect(result.Buffer)
-			for _, s := range suggestions {
-				requests = append(requests, decoder.DecodeRequest{
-					DecoderID: s.DecoderID,
-					Options:   params.DecodeOptions,
-				})
-			}
-		} else {
-			requests = []decoder.DecodeRequest{{
-				DecoderID: params.Decode,
-				Options:   params.DecodeOptions,
-			}}
+	// Decide sync vs async: short single-shot captures run synchronously.
+	isShortSingleShot := params.Mode == "single" && duration < 5*time.Second
+	if isShortSingleShot {
+		result, err := r.state.CaptureMgr.Run(cfg)
+		if err != nil {
+			return nil, fmt.Errorf("capture failed: %w", err)
 		}
 
-		if len(requests) > 0 {
-			protos, decErr := r.state.Pipeline.Decode(result.Buffer, requests)
-			if decErr == nil {
-				captureResult.Protocols = protos
-				totalFrames := 0
-				for _, p := range protos {
-					totalFrames += p.FrameCount
+		// Build CaptureResult
+		info := r.state.Device.Info()
+		captureResult := &schema.CaptureResult{
+			Capture: schema.CaptureInfo{
+				ID:           result.ID,
+				Timestamp:    time.Now().Format(time.RFC3339),
+				Device:       info.Name,
+				SampleRateHz: params.SampleRateHz,
+				SampleCount:  result.SampleCount,
+				DurationNs:   result.SampleCount * 1_000_000_000 / params.SampleRateHz,
+			},
+			Statistics: schema.Statistics{
+				AnomaliesBySeverity: map[string]int{},
+				ProtocolSummary:     map[string]ProtocolStats{},
+			},
+		}
+
+		// Auto-decode if requested
+		if params.Decode != "" && result.Buffer != nil {
+			var requests []decoder.DecodeRequest
+			if params.Decode == "auto" {
+				suggestions := r.state.Pipeline.AutoDetect(result.Buffer)
+				for _, s := range suggestions {
+					requests = append(requests, decoder.DecodeRequest{
+						DecoderID: s.DecoderID,
+						Options:   params.DecodeOptions,
+					})
 				}
-				captureResult.Statistics.TotalFrames = totalFrames
+			} else {
+				requests = []decoder.DecodeRequest{{
+					DecoderID: params.Decode,
+					Options:   params.DecodeOptions,
+				}}
+			}
+
+			if len(requests) > 0 {
+				protos, decErr := r.state.Pipeline.Decode(result.Buffer, requests)
+				if decErr == nil {
+					captureResult.Protocols = protos
+					totalFrames := 0
+					for _, p := range protos {
+						totalFrames += p.FrameCount
+					}
+					captureResult.Statistics.TotalFrames = totalFrames
+				}
 			}
 		}
+
+		r.state.StoreCapture(result.ID, captureResult, result.Buffer)
+
+		return jsonTextResult(map[string]any{
+			"capture_id":   result.ID,
+			"status":       result.Status.String(),
+			"sample_count": result.SampleCount,
+			"elapsed_ms":   result.ElapsedMs,
+			"protocols":    len(captureResult.Protocols),
+			"total_frames": captureResult.Statistics.TotalFrames,
+		})
 	}
 
-	r.state.StoreCapture(result.ID, captureResult, result.Buffer)
-
+	// Long or non-single-shot: run asynchronously.
+	captureID, err := r.state.CaptureMgr.RunAsync(cfg)
+	if err != nil {
+		return nil, fmt.Errorf("async capture failed: %w", err)
+	}
 	return jsonTextResult(map[string]any{
-		"capture_id":   result.ID,
-		"status":       result.Status.String(),
-		"sample_count": result.SampleCount,
-		"elapsed_ms":   result.ElapsedMs,
-		"protocols":    len(captureResult.Protocols),
-		"total_frames": captureResult.Statistics.TotalFrames,
+		"capture_id": captureID,
+		"status":     "running",
 	})
 }
 
@@ -221,6 +235,19 @@ func (r *ToolRegistry) handleCaptureStatus(args json.RawMessage) (*ToolResult, e
 		return nil, fmt.Errorf("capture_id is required")
 	}
 
+	// Check async capture manager first.
+	if result, err := r.state.CaptureMgr.Status(params.CaptureID); err == nil {
+		resp := map[string]any{
+			"capture_id": result.ID,
+			"status":     result.Status.String(),
+		}
+		if result.Status == capture.StatusComplete {
+			resp["sample_count"] = result.SampleCount
+		}
+		return jsonTextResult(resp)
+	}
+
+	// Fall back to stored captures.
 	cap, ok := r.state.GetCapture(params.CaptureID)
 	if !ok {
 		return nil, fmt.Errorf("capture not found: %s", params.CaptureID)
@@ -245,6 +272,15 @@ func (r *ToolRegistry) handleCaptureStop(args json.RawMessage) (*ToolResult, err
 		return nil, fmt.Errorf("capture_id is required")
 	}
 
+	// Try stopping an async capture first.
+	if err := r.state.CaptureMgr.Stop(params.CaptureID); err == nil {
+		return jsonTextResult(map[string]any{
+			"capture_id": params.CaptureID,
+			"status":     "stopped",
+		})
+	}
+
+	// Fall back to stored captures.
 	cap, ok := r.state.GetCapture(params.CaptureID)
 	if !ok {
 		return nil, fmt.Errorf("capture not found: %s", params.CaptureID)
