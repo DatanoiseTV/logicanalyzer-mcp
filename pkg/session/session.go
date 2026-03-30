@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/DatanoiseTV/logicanalyzer-mcp/pkg/hal"
 	"github.com/DatanoiseTV/logicanalyzer-mcp/pkg/schema"
 )
 
@@ -152,6 +153,62 @@ func (m *Manager) LoadCapture(sessionID, captureID string) (*schema.CaptureResul
 		return nil, fmt.Errorf("load capture %q: %w", captureID, err)
 	}
 	return &capture, nil
+}
+
+// rawMeta is the metadata stored alongside raw sample data.
+type rawMeta struct {
+	NumChannels int    `json:"num_channels"`
+	NumSamples  uint64 `json:"num_samples"`
+	SampleRate  uint64 `json:"sample_rate"`
+	StartTimeNs uint64 `json:"start_time_ns"`
+}
+
+// SaveRawSamples writes raw binary sample data to sessions/{id}/{captureID}.raw
+// and a companion metadata file at sessions/{id}/{captureID}.rawmeta.json.
+func (m *Manager) SaveRawSamples(sessionID, captureID string, buf *hal.SampleBuffer) error {
+	dir := m.sessionDir(sessionID)
+
+	rawFile := filepath.Join(dir, captureID+".raw")
+	if err := os.WriteFile(rawFile, buf.Data, 0644); err != nil {
+		return fmt.Errorf("write raw samples: %w", err)
+	}
+
+	meta := rawMeta{
+		NumChannels: buf.NumChannels,
+		NumSamples:  buf.NumSamples,
+		SampleRate:  buf.SampleRate,
+		StartTimeNs: buf.StartTimeNs,
+	}
+	metaFile := filepath.Join(dir, captureID+".rawmeta.json")
+	if err := writeJSON(metaFile, meta); err != nil {
+		return fmt.Errorf("write raw meta: %w", err)
+	}
+	return nil
+}
+
+// LoadRawSamples reads back raw binary sample data and its metadata.
+func (m *Manager) LoadRawSamples(sessionID, captureID string) (*hal.SampleBuffer, error) {
+	dir := m.sessionDir(sessionID)
+
+	metaFile := filepath.Join(dir, captureID+".rawmeta.json")
+	var meta rawMeta
+	if err := readJSON(metaFile, &meta); err != nil {
+		return nil, fmt.Errorf("read raw meta: %w", err)
+	}
+
+	rawFile := filepath.Join(dir, captureID+".raw")
+	data, err := os.ReadFile(rawFile)
+	if err != nil {
+		return nil, fmt.Errorf("read raw samples: %w", err)
+	}
+
+	return &hal.SampleBuffer{
+		NumChannels: meta.NumChannels,
+		NumSamples:  meta.NumSamples,
+		SampleRate:  meta.SampleRate,
+		StartTimeNs: meta.StartTimeNs,
+		Data:        data,
+	}, nil
 }
 
 // Annotate updates the notes and tags of a session.

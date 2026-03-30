@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"github.com/DatanoiseTV/logicanalyzer-mcp/pkg/hal"
 	"github.com/DatanoiseTV/logicanalyzer-mcp/pkg/schema"
 )
 
@@ -62,4 +63,46 @@ func TestSessionDirectory(t *testing.T) {
 	sess, _ := mgr.NewSession(nil)
 	sessDir := filepath.Join(dir, "sessions", sess.ID)
 	if _, err := os.Stat(sessDir); os.IsNotExist(err) { t.Errorf("dir missing: %s", sessDir) }
+}
+
+func TestSaveAndLoadRawSamples(t *testing.T) {
+	dir := t.TempDir()
+	mgr := NewManager(dir)
+	sess, _ := mgr.NewSession(nil)
+
+	buf := &hal.SampleBuffer{
+		NumChannels: 2,
+		NumSamples:  100,
+		SampleRate:  10_000_000,
+		Data:        make([]byte, 100),
+	}
+	// Write some test data
+	for i := range buf.Data {
+		buf.Data[i] = byte(i % 256)
+	}
+
+	err := mgr.SaveRawSamples(sess.ID, "cap_001", buf)
+	if err != nil {
+		t.Fatalf("save raw: %v", err)
+	}
+
+	loaded, err := mgr.LoadRawSamples(sess.ID, "cap_001")
+	if err != nil {
+		t.Fatalf("load raw: %v", err)
+	}
+	if loaded.NumChannels != 2 {
+		t.Errorf("channels: got %d", loaded.NumChannels)
+	}
+	if loaded.NumSamples != 100 {
+		t.Errorf("samples: got %d", loaded.NumSamples)
+	}
+	if loaded.SampleRate != 10_000_000 {
+		t.Errorf("rate: got %d", loaded.SampleRate)
+	}
+	if len(loaded.Data) != 100 {
+		t.Errorf("data len: got %d", len(loaded.Data))
+	}
+	if loaded.Data[42] != 42 {
+		t.Errorf("data[42]: got %d", loaded.Data[42])
+	}
 }
